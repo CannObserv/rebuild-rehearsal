@@ -1,0 +1,17 @@
+[Unit]
+Description=The rebuild rehearsal's recovery point, served on the tailnet (a stand-in for a bucket)
+After=tailscaled.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=rehearsal
+Group=rehearsal
+# Every interface, not the tailnet address: the cutover moves the old node to a new
+# address, and a socket bound to the old one would answer nothing. It serves one
+# counter, and the throwaways hold nothing else.
+ExecStart=/usr/bin/python3 -I -m http.server 8001 --directory /var/lib/rehearsal/backup
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

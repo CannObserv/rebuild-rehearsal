@@ -1,0 +1,32 @@
+# A rebuild rehearsal's knob: two co-scratch
+# throwaways, an "old" host and its dependent, moved by the operator end to end.
+# Throwaways only: nothing here is a cohort host.
+class production
+posture scheduled
+origin Tailscale follow
+# Every weekday afternoon and evening, UTC: a move's downtime starts inside it.
+window Mon 16:00-23:30
+window Tue 16:00-23:30
+window Wed 16:00-23:30
+window Thu 16:00-23:30
+window Fri 16:00-23:30
+
+[host co-mvtest-app]
+service rehearsal-app.service
+restarter rehearsal-health.timer
+inflight ./bin/rehearsal inflight
+health curl -fsS --max-time 5 http://localhost:8000/health
+rebuild-image co-image-base
+rebuild-install ./bin/rehearsal install
+rebuild-restore ./bin/rehearsal restore
+rebuild-check ./bin/rehearsal check
+# Move 2, the rollback: uncomment, commit, and seed from that commit. It passes on
+# <name>-next in the rehearsal and fails once the new VM holds the name.
+# rebuild-check ./bin/rehearsal check --fail-after-rename
+rebuild-secret /etc/rehearsal/token
+rebuild-sync ./bin/rehearsal backup
+
+[host co-mvtest-web]
+health ~/rebuild-rehearsal/bin/rehearsal upstream --show
+rebuild-step co-mvtest-app repoint ~/rebuild-rehearsal/bin/rehearsal upstream --repoint co-mvtest-app
+rebuild-undo co-mvtest-app repoint ~/rebuild-rehearsal/bin/rehearsal upstream --undo

@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# The rebuild rehearsal's commands. The knob
+# names each one; the operator runs them as exedev, from ~/rebuild-rehearsal, over the
+# tailnet. Throwaways only.
+#
+#   install   the app, its units and the recovery point's server; starts none of the
+#             knob's units, as a move's install leaves them
+#   start     the old VM's first setup, by hand: install, a secret, the units, a backup
+#   backup    rebuild-sync: the state to the recovery point, on the old VM
+#   restore   the recovery point from the other VM to this one: from <name> in the
+#             rehearsal, while this is <name>-next; from <name>-old at cutover
+#   check     the go/no-go check; --fail-after-rename fails once this VM holds the name
+#   inflight  prints 0 unless the writer is mid-write
+#   upstream  the dependent's step: --repoint <host>, --undo, --show
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+STATE=/var/lib/rehearsal/state
+BACKUP=/var/lib/rehearsal/backup
+SECRET=/etc/rehearsal/token
+UPSTREAM=~/.rehearsal-upstream
+
+self_name() { # this node's tailnet name, its DNS name's first label
+  tailscale status --json | python3 -Ic 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].split(".")[0])'
+}
+
+case "${1:-}" in
+  install)
+    id rehearsal >/dev/null 2>&1 || sudo -n useradd --system --no-create-home --shell /usr/sbin/nologin rehearsal
+    sudo -n install -D -m 755 app/app.py /opt/rehearsal/app.py
+    sudo -n install -m 644 systemd/*.service systemd/*.timer /etc/systemd/system/
+    sudo -n install -d -m 750 -o rehearsal -g rehearsal /var/lib/rehearsal
+    sudo -n install -d -m 755 -o rehearsal -g rehearsal "$BACKUP"
+    sudo -n install -d -m 750 -o root -g rehearsal /etc/rehearsal
+    sudo -n systemctl daemon-reload
+    sudo -n systemctl enable --now rehearsal-serve.service
+    ;;
+  start)
+    "$0" install
+    if ! sudo -n test -s "$SECRET"; then
+      head -c 32 /dev/urandom | base64 | sudo -n install -m 640 -o root -g rehearsal /dev/stdin "$SECRET"
+    fi
+    sudo -n systemctl enable --now rehearsal-app.service rehearsal-health.timer
+    sleep 2
+    "$0" backup
+    ;;
+  backup)
+    sudo -n install -m 644 -o rehearsal -g rehearsal "$STATE" "$BACKUP/state"
+    ;;
+  restore)
+    me=$(self_name)
+    case "$me" in
+      *-next) from=${me%-next} ;;
+      *) from=$me-old ;;
+    esac
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    curl -fsS --max-time 20 "http://$from:8001/state" -o "$tmp"
+    grep -qE '^[0-9]+$' "$tmp"
+    sudo -n install -m 640 -o rehearsal -g rehearsal "$tmp" "$STATE"
+    printf '%s %s\n' "$from" "$(cat "$tmp")" | sudo -n install -m 644 /dev/stdin /var/lib/rehearsal/restored-from
+    ;;
+  check)
+    sudo -n grep -qE '^[0-9]+$' "$STATE"
+    sudo -n test -s "$SECRET"
+    if systemctl is-active --quiet rehearsal-app.service; then
+      curl -fsS --max-time 5 http://localhost:8000/health >/dev/null
+      # The counter carried over: at least what the restore brought.
+      restored=$(awk '{print $2}' /var/lib/rehearsal/restored-from)
+      [ "$(curl -fsS --max-time 5 http://localhost:8000/state)" -ge "$restored" ]
+    fi
+    if [ "${2:-}" = --fail-after-rename ]; then
+      case "$(hostname)" in
+        *-next) ;;
+        *) echo "a rollback rehearsal: this check fails once the VM holds the name" >&2; exit 1 ;;
+      esac
+    fi
+    ;;
+  inflight)
+    if [ -e /run/rehearsal/busy ]; then echo 1; else echo 0; fi
+    ;;
+  upstream)
+    case "${2:-}" in
+      --repoint)
+        # The new app answers on the tailnet name, by the restore's server.
+        curl -fsS --max-time 10 "http://$3:8001/state" >/dev/null
+        [ -f "$UPSTREAM" ] && cp "$UPSTREAM" "$UPSTREAM.before"
+        printf '%s repointed %s\n' "$3" "$(date -u +%FT%TZ)" >"$UPSTREAM"
+        ;;
+      --undo)
+        if [ -f "$UPSTREAM.before" ]; then mv "$UPSTREAM.before" "$UPSTREAM"; else rm -f "$UPSTREAM"; fi
+        ;;
+      --show)
+        cat "$UPSTREAM" 2>/dev/null || echo "not repointed"
+        ;;
+      *) echo "upstream --repoint <host> | --undo | --show" >&2; exit 2 ;;
+    esac
+    ;;
+  *)
+    sed -n '2,17p' "$0" >&2
+    exit 2
+    ;;
+esac

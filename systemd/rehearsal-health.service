@@ -1,0 +1,6 @@
+[Unit]
+Description=The rebuild rehearsal's restarter: restart the service when its health fails
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'curl -fsS --max-time 5 http://localhost:8000/health >/dev/null || systemctl restart rehearsal-app.service'

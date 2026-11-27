@@ -1,0 +1,14 @@
+[Unit]
+Description=The rebuild rehearsal's service: a writer and a health endpoint
+After=network.target
+
+[Service]
+User=rehearsal
+Group=rehearsal
+ExecStart=/usr/bin/python3 -I /opt/rehearsal/app.py
+RuntimeDirectory=rehearsal
+StateDirectory=rehearsal
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
