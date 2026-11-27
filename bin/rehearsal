@@ -58,6 +58,9 @@ case "${1:-}" in
     curl -fsS --max-time 20 "http://$from:8001/state" -o "$tmp"
     grep -qE '^[0-9]+$' "$tmp"
     sudo -n install -m 640 -o rehearsal -g rehearsal "$tmp" "$STATE"
+    # And the recovery point's copy, which :8001 serves: the dependent's step reaches
+    # the moved app there.
+    sudo -n install -m 644 -o rehearsal -g rehearsal "$tmp" "$BACKUP/state"
     printf '%s %s\n' "$from" "$(cat "$tmp")" | sudo -n install -m 644 /dev/stdin /var/lib/rehearsal/restored-from
     ;;
   check)
