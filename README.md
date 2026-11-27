@@ -25,7 +25,7 @@ That's a stand-in for a host's bucket. A real host's backup goes to object stora
 
 **Each VM:**
 1. Create it from the base image's `:latest` with the `co-scratch` key.
-2. Join it to the tailnet as `tag:co-mvtest`, with a single-use key, under its own name.
+2. Join it to the tailnet as `tag:co-mvtest`, with a single-use key, under its own name, with Tailscale SSH on (`tailscale up --ssh`, or `tailscale set --ssh` afterwards): the operator reaches both hosts over tailnet SSH.
 3. Clone this repo to `~/rebuild-rehearsal`.
 
 **Then, on each VM:**
