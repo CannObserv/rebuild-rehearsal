@@ -20,9 +20,9 @@ rebuild-image co-image-base
 rebuild-install ./bin/rehearsal install
 rebuild-restore ./bin/rehearsal restore
 rebuild-check ./bin/rehearsal check
-# Move 2, the rollback: uncomment, commit, and seed from that commit. It passes on
+# Move 2, the rollback (on from 2026-11-29): it passes on
 # <name>-next in the rehearsal and fails once the new VM holds the name.
-# rebuild-check ./bin/rehearsal check --fail-after-rename
+rebuild-check ./bin/rehearsal check --fail-after-rename
 rebuild-secret /etc/rehearsal/token
 rebuild-sync ./bin/rehearsal backup
 
