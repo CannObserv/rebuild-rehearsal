@@ -16,7 +16,7 @@ service rehearsal-app.service
 restarter rehearsal-health.timer
 inflight ./bin/rehearsal inflight
 health curl -fsS --max-time 5 http://localhost:8000/health
-rebuild-image co-image-base
+rebuild-image cohort-base
 rebuild-install ./bin/rehearsal install
 rebuild-restore ./bin/rehearsal restore
 rebuild-check ./bin/rehearsal check
